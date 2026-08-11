@@ -1,0 +1,15 @@
+{
+  "name": "whisper_large_v3",
+  "config": {
+    "served_entities": [
+      {
+        "name": "whisper_large_v3",
+        "entity_name": "system.ai.whisper_large_v3",
+        "entity_version": "1",
+        "workload_type": "GPU_LARGE",
+        "workload_size": "Small",
+        "scale_to_zero_enabled": false
+      }
+    ]
+  }
+}

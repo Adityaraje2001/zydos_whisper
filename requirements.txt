@@ -1,0 +1,13 @@
+streamlit
+python-dotenv
+pydantic
+requests
+pytest
+databricks-sdk
+openai
+loguru
+torch
+transformers
+accelerate
+soundfile
+torchvision
