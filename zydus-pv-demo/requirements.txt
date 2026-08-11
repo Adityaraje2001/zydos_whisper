@@ -1,0 +1,6 @@
+streamlit
+python-dotenv
+pydantic
+requests
+pytest
+databricks-sdk

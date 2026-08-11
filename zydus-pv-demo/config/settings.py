@@ -1,0 +1,9 @@
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+DATABRICKS_PROFILE = os.getenv("DATABRICKS_PROFILE")
+DATABRICKS_HOST = os.getenv("DATABRICKS_HOST")
+DATABRICKS_WHISPER_ENDPOINT = os.getenv("DATABRICKS_WHISPER_ENDPOINT")
+DATABRICKS_REQUEST_TIMEOUT = int(os.getenv("DATABRICKS_REQUEST_TIMEOUT", "120"))
