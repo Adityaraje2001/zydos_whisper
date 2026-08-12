@@ -29,7 +29,15 @@ class WhisperService:
         hf_model_id: str = "openai/whisper-large-v3-turbo",
         hf_device: str = "auto",
     ):
-        self.host = host.rstrip("/") if host else None
+        if host:
+            from urllib.parse import urlparse
+            parsed = urlparse(host.strip().strip('"').strip("'"))
+            if parsed.scheme and parsed.netloc:
+                self.host = f"{parsed.scheme}://{parsed.netloc}"
+            else:
+                self.host = host.rstrip("/")
+        else:
+            self.host = None
         self.profile = profile
         self.endpoint = endpoint
         self.timeout = timeout
@@ -86,12 +94,16 @@ class WhisperService:
         )
 
     def _client(self) -> WorkspaceClient:
-        kwargs: dict[str, Any] = {}
+        from databricks.sdk.config import Config
+        kwargs: dict[str, Any] = {
+            "http_timeout_seconds": self.timeout,
+            "retry_timeout_seconds": self.timeout,
+        }
         if self.profile:
             kwargs["profile"] = self.profile
         if self.host:
             kwargs["host"] = self.host
-        return WorkspaceClient(**kwargs)
+        return WorkspaceClient(config=Config(**kwargs))
 
     def _get_auth_token(self) -> str:
         """Resolve a bearer token via Databricks unified auth (profile / OAuth)."""
@@ -219,6 +231,8 @@ class WhisperService:
 
         w = self._client()
         try:
+            # Validate endpoint status to fail fast if not deployed or access is denied
+            w.serving_endpoints.get(name=self.endpoint)
             response = w.serving_endpoints.query(
                 name=self.endpoint,
                 dataframe_records=[audio_b64],

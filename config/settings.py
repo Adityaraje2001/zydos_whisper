@@ -8,9 +8,21 @@ from config.logging_setup import setup_logging
 load_dotenv()
 setup_logging()
 
+from urllib.parse import urlparse
+
 DATABRICKS_PROFILE = os.getenv("DATABRICKS_PROFILE")
-DATABRICKS_HOST = os.getenv("DATABRICKS_HOST")
+_raw_host = os.getenv("DATABRICKS_HOST")
+if _raw_host:
+    _parsed = urlparse(_raw_host.strip().strip('"').strip("'"))
+    if _parsed.scheme and _parsed.netloc:
+        DATABRICKS_HOST = f"{_parsed.scheme}://{_parsed.netloc}"
+    else:
+        DATABRICKS_HOST = _raw_host.rstrip("/")
+else:
+    DATABRICKS_HOST = None
+
 DATABRICKS_WHISPER_ENDPOINT = os.getenv("DATABRICKS_WHISPER_ENDPOINT")
+DATABRICKS_LLM_MODEL = os.getenv("DATABRICKS_LLM_MODEL", "databricks-qwen3-next-80b-a3b-instruct")
 
 _raw_timeout = os.getenv("DATABRICKS_REQUEST_TIMEOUT", "120")
 try:

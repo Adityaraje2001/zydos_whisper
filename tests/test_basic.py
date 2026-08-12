@@ -13,12 +13,43 @@ def test_imports():
     assert PVAnalysisService is not None
 
 
-def test_pv_analysis_service_not_implemented():
+def test_pv_analysis_service_empty_transcript():
     from services.pv_analysis_service import PVAnalysisService
 
     service = PVAnalysisService()
-    with pytest.raises(NotImplementedError):
-        service.analyze("dummy transcript")
+    with pytest.raises(ValueError, match="empty"):
+        service.analyze("")
+    with pytest.raises(ValueError, match="empty"):
+        service.summarize("")
+
+
+@patch("services.pv_analysis_service.WorkspaceClient")
+@patch("services.pv_analysis_service.OpenAI")
+def test_pv_analysis_service_analyze(mock_openai, mock_workspace_client):
+    from services.pv_analysis_service import PVAnalysisService
+
+    mock_workspace_client.return_value.config.token = "mock-token"
+    mock_workspace_client.return_value.config.host = "https://mock-host"
+
+    mock_client = Mock()
+    mock_openai.return_value = mock_client
+    mock_response = Mock()
+    mock_response.choices = [
+        Mock(
+            message=Mock(
+                content='{"summary": "Test Summary", "classification": "Adverse Event", "extracted_info": {"drug": "Aspirin"}, "priority": "HIGH"}'
+            )
+        )
+    ]
+    mock_client.chat.completions.create.return_value = mock_response
+
+    service = PVAnalysisService(host="https://mock-host", profile="mock-profile")
+    result = service.analyze("Patient reported headache after taking Aspirin.")
+
+    assert result["summary"] == "Test Summary"
+    assert result["classification"] == "Adverse Event"
+    assert result["extracted_info"]["drug"] == "Aspirin"
+    assert result["priority"] == "HIGH"
 
 
 @pytest.fixture
@@ -128,3 +159,16 @@ def test_auto_fallback_to_local(mock_dbx, mock_local):
     assert result == "fallback transcript"
     mock_dbx.assert_called_once()
     mock_local.assert_called_once()
+
+
+def test_load_and_resample_audio():
+    from pathlib import Path
+    from services.local_whisper import _load_and_resample_audio
+
+    sample_audio = Path("data/audio/zydus_pv_call_04_demo.wav")
+    if sample_audio.exists():
+        data_bytes = sample_audio.read_bytes()
+        audio_array, sr = _load_and_resample_audio(data_bytes, sample_audio.name, target_sr=16000)
+        assert sr == 16000
+        assert len(audio_array) > 0
+

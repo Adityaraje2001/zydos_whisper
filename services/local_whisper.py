@@ -96,6 +96,72 @@ def get_pipeline(model_id: str, device: str = "auto"):
     return _PIPELINE, resolved
 
 
+def _load_and_resample_audio(
+    audio_bytes: bytes, file_name: str, target_sr: int = 16000
+) -> tuple[np.ndarray, int]:
+    """Load audio bytes in Python and resample to target_sr to avoid external ffmpeg dependency."""
+    import io
+    import math
+    import numpy as np
+
+    data = None
+    samplerate = None
+
+    try:
+        import soundfile as sf
+
+        data, samplerate = sf.read(io.BytesIO(audio_bytes), dtype="float32")
+    except Exception as sf_err:
+        logger.debug("soundfile failed to read {}: {}", file_name, sf_err)
+
+    if data is None:
+        try:
+            from scipy.io import wavfile
+
+            samplerate, data = wavfile.read(io.BytesIO(audio_bytes))
+            if data.dtype == np.int16:
+                data = data.astype(np.float32) / 32768.0
+            elif data.dtype == np.int32:
+                data = data.astype(np.float32) / 2147483648.0
+            elif data.dtype == np.uint8:
+                data = (data.astype(np.float32) - 128.0) / 128.0
+            elif data.dtype != np.float32:
+                data = data.astype(np.float32)
+        except Exception as scipy_err:
+            logger.debug("scipy.io.wavfile failed to read {}: {}", file_name, scipy_err)
+
+    if data is None:
+        raise ValueError(
+            f"Failed to decode audio '{file_name}' using soundfile or scipy. "
+            "Please ensure the audio is a valid WAV/FLAC/OGG file or install ffmpeg."
+        )
+
+    if data.ndim > 1:
+        data = data.mean(axis=1)
+
+    if samplerate == target_sr:
+        return data.astype(np.float32), target_sr
+
+    try:
+        import scipy.signal
+
+        gcd = math.gcd(samplerate, target_sr)
+        up = target_sr // gcd
+        down = samplerate // gcd
+        resampled = scipy.signal.resample_poly(data, up, down)
+        return resampled.astype(np.float32), target_sr
+    except Exception as poly_err:
+        logger.debug("scipy.signal.resample_poly failed: {}", poly_err)
+
+    num_samples = int(round(len(data) * target_sr / samplerate))
+    resampled = np.interp(
+        np.linspace(0, len(data), num_samples, endpoint=False),
+        np.arange(len(data)),
+        data,
+    )
+    return resampled.astype(np.float32), target_sr
+
+
 def transcribe_local(
     audio_bytes: bytes,
     file_name: str,
@@ -116,18 +182,36 @@ def transcribe_local(
     start = time.perf_counter()
 
     try:
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-            tmp.write(audio_bytes)
-            tmp_path = tmp.name
-
+        inputs = None
         try:
+            audio_array, sr = _load_and_resample_audio(audio_bytes, file_name, target_sr=16000)
+            inputs = {"raw": audio_array, "sampling_rate": sr}
+        except Exception as load_err:
+            logger.warning(
+                "In-memory audio decoding failed for {}; falling back to file path input: {}",
+                file_name,
+                load_err,
+            )
+
+        if inputs is not None:
             result = pipe(
-                tmp_path,
+                inputs,
                 return_timestamps=True,
                 generate_kwargs={"task": "transcribe"},
             )
-        finally:
-            Path(tmp_path).unlink(missing_ok=True)
+        else:
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+                tmp.write(audio_bytes)
+                tmp_path = tmp.name
+
+            try:
+                result = pipe(
+                    tmp_path,
+                    return_timestamps=True,
+                    generate_kwargs={"task": "transcribe"},
+                )
+            finally:
+                Path(tmp_path).unlink(missing_ok=True)
 
         if isinstance(result, dict):
             text = (result.get("text") or "").strip()

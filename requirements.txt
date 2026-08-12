@@ -11,3 +11,4 @@ transformers
 accelerate
 soundfile
 torchvision
+scipy
