@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import base64
+import os
 import time
+import requests
 from typing import Any, Optional
 
 from databricks.sdk import WorkspaceClient
@@ -15,7 +17,7 @@ from services.local_whisper import transcribe_local
 
 setup_logging()
 
-VALID_BACKENDS = {"auto", "databricks", "local"}
+VALID_BACKENDS = {"auto", "databricks", "local", "groq"}
 
 
 class WhisperService:
@@ -274,6 +276,32 @@ class WhisperService:
         )
         return transcript
 
+    def _transcribe_groq(self, audio_bytes: bytes, file_name: str) -> str:
+        api_key = os.getenv("GROQ_API_KEY")
+        if not api_key:
+            raise ValueError("GROQ_API_KEY environment variable is not set")
+            
+        logger.info("Calling Groq Whisper API | file={}", file_name)
+        start_time = time.perf_counter()
+        
+        response = requests.post(
+            "https://api.groq.com/openai/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            files={"file": (file_name, audio_bytes)},
+            data={"model": "whisper-large-v3", "response_format": "text"},
+            timeout=self.timeout
+        )
+        
+        if response.status_code != 200:
+            logger.error("Groq API error: {}", response.text)
+            response.raise_for_status()
+            
+        logger.info(
+            "Groq transcription completed | duration_s={:.2f}",
+            time.perf_counter() - start_time
+        )
+        return response.text
+
     def _transcribe_local(self, audio_bytes: bytes, file_name: str) -> str:
         return transcribe_local(
             audio_bytes=audio_bytes,
@@ -301,6 +329,9 @@ class WhisperService:
 
             if self.backend == "databricks":
                 return self._transcribe_databricks(audio_bytes, file_name)
+
+            if self.backend == "groq":
+                return self._transcribe_groq(audio_bytes, file_name)
 
             # auto: Databricks first, then local HF fallback
             try:

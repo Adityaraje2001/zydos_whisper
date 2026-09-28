@@ -1,0 +1,14 @@
+bundle:
+  name: whisper-databricks-app
+
+resources:
+  apps:
+    whisper_app:
+      name: "whisper-databricks-app"
+      source_code_path: .
+      description: "GenAI App for Whisper Transcription deployed via DAB"
+
+targets:
+  prod:
+    workspace:
+      host: https://adb-7488500312027058.18.azuredatabricks.net

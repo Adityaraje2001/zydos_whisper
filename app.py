@@ -167,17 +167,6 @@ if st.session_state.processing_started and not st.session_state.analysis_complet
             st.session_state.transcript = transcript
             st.write("✅ Transcription Complete.")
             
-            # Step 2: Medical LLM Analysis
-            st.write("🧠 Extracting medical entities and classifying Adverse Events...")
-            pv_service = PVAnalysisService(
-                host=settings.DATABRICKS_HOST,
-                profile=settings.DATABRICKS_PROFILE,
-                model=settings.DATABRICKS_LLM_MODEL,
-            )
-            pv_result = pv_service.analyze(st.session_state.transcript)
-            st.session_state.pv_result = pv_result
-            st.write("✅ Medical Analysis Complete.")
-            
             status.update(label="Pipeline Execution Complete!", state="complete", expanded=False)
             time.sleep(1) # Brief pause before showing results
             st.session_state.analysis_complete = True
@@ -192,39 +181,10 @@ if st.session_state.processing_started and not st.session_state.analysis_complet
 # ---------------------------------------------------------
 if st.session_state.analysis_complete:
     
-    # Top Row: Priority Alert & Summary (Customer Story Line)
-    priority = st.session_state.pv_result.get("priority", "N/A").upper()
-    badge_class = "high" if "HIGH" in priority else "medium" if "MEDIUM" in priority else "low"
+    st.markdown('<div class="section-title">Transcription Results</div>', unsafe_allow_html=True)
     
-    col_triage, col_class = st.columns([2, 1])
-    with col_triage:
-        st.markdown(f'<div class="section-title">Automated Triage</div>', unsafe_allow_html=True)
-        st.markdown(f'<h4>Case Priority: <span class="status-badge {badge_class}">{priority}</span></h4>', unsafe_allow_html=True)
-        st.markdown("**Customer Story Line:**")
-        st.info(st.session_state.pv_result.get("summary", "No story line generated."))
-        
-    with col_class:
-        st.markdown(f'<div class="section-title">System Verdict</div>', unsafe_allow_html=True)
-        st.success(f"**{st.session_state.pv_result.get('classification', 'N/A')}**")
-        if st.button("Acknowledge & Submit to Pharmacovigilance DB", type="primary", use_container_width=True):
-            st.toast("✅ Case successfully escalated to safety database.")
-    
-    st.markdown("<br>", unsafe_allow_html=True)
-    
-    # Middle Row: Extracted Data Dashboard
-    st.markdown('<div class="section-title">Extracted Medical Entities</div>', unsafe_allow_html=True)
+    # Transcript evidence
     with st.container(border=True):
-        extracted = st.session_state.pv_result.get("extracted_info", {})
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Suspect Drug", extracted.get("drug", "N/A"))
-        m2.metric("Reported Symptom", extracted.get("symptom", "N/A"))
-        m3.metric("Severity", extracted.get("severity", "N/A"))
-        m4.metric("Patient Age", extracted.get("patient_age", "N/A"))
-
-    st.markdown("<br>", unsafe_allow_html=True)
-    
-    # Bottom Row: Transcript evidence
-    with st.expander("🔍 View Raw Call Transcript", expanded=False):
         st.markdown(f"> *{st.session_state.transcript}*")
         if st.session_state.get("audio_bytes"):
             st.audio(st.session_state.audio_bytes)
